@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+/* ルームのページ（〇〇/t/ルームID）でも、自分のファイル（style.css・app.js・アイコン）とリンクをこのアプリのいちばん上（〇〇/）から読む。
+   本番は https://9qu1.com/game-tier/t/ルームID（GitHub Pages の 404.html＝この写し）、手元は /t/ルームID */
+(function () {
+  var m = location.pathname.match(/^(.*\/)t\/[^\/]+\/?$/);
+  if (m) { var b = document.createElement('base'); b.href = m[1]; document.head.appendChild(b); }
+})();
+/* 引っ越し（2026-11-16）: 古い住所（game-tier-fn4u.onrender.com）から # の後ろに乗せて渡された記録を受け取る
+   受け取るのは投票者ID と部屋ごとの投票数だけ・まだ無いものだけ（9qu1.com のほかのアプリの記録を外から書きかえられないように） */
+(function () {
+  var m = /[#&]cfmig=([^&]*)/.exec(location.hash);
+  if (!m) return;
+  try {
+    var o = JSON.parse(decodeURIComponent(m[1]));
+    Object.keys(o).forEach(function (k) {
+      if ((k === 'gt_voterId' || /^gt_myVotes_[A-Za-z0-9_-]+$/.test(k)) && typeof o[k] === 'string' && localStorage.getItem(k) === null) localStorage.setItem(k, o[k]);
+    });
+  } catch (e) { /* こわれていたら受け取らない */ }
+  history.replaceState(null, '', location.pathname + location.search);
+})();
+</script>
+<meta name="cfio-endpoint" content="https://game-tier.nakamido.workers.dev">
+<title>みんなでTier表</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=3274f5c">
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ========== トップページ（Tier表一覧+作成） ========== -->
+  <div id="page-top" hidden>
+    <header>
+      <h1>みんなで<span class="accent">Tier</span>表</h1>
+      <p class="tagline">2択投票で決まる、集合知ランキングメーカー</p>
+    </header>
+    <main>
+      <section class="create-card">
+        <h2 class="create-title">🆕 新しいTier表を作る</h2>
+        <form id="room-form" autocomplete="off">
+          <input type="text" id="room-title-input" placeholder="タイトル（例: スマブラうまい人）" maxlength="30">
+          <input type="text" id="room-q-input" placeholder="お題（例: どっちがうまい？）※省略可" maxlength="40">
+          <button type="submit" class="primary-btn">作成する</button>
+          <p id="room-msg" class="reg-msg" hidden></p>
+        </form>
+      </section>
+
+      <section class="room-list-sec">
+        <h2 class="room-list-title">📊 みんなのTier表</h2>
+        <div id="room-list"></div>
+      </section>
+    </main>
+    <footer>
+      <p>Tier表を作って、メンバーを登録して、URLを配るだけ。投票が集まるほど正確になります。</p>
+    </footer>
+  </div>
+
+  <!-- ========== ルームページ（投票/Tier表/登録） ========== -->
+  <div id="page-room" hidden>
+    <header>
+      <p class="top-link"><a href="./">← みんなでTier表</a></p>
+      <h1 id="room-title">…</h1>
+      <nav class="tabs">
+        <button class="tab active" data-tab="vote">🎮 投票する</button>
+        <button class="tab" data-tab="tier">🏆 Tier表</button>
+        <button class="tab" data-tab="register">📝 登録</button>
+      </nav>
+    </header>
+
+    <main>
+      <!-- 投票 -->
+      <section id="tab-vote">
+        <h2 class="question" id="vote-question">どっちがうまい？</h2>
+
+        <div id="vote-arena">
+          <div class="arena">
+            <button class="fighter" id="fighter-left" aria-label="左のプレイヤーに投票"></button>
+            <div class="vs">VS</div>
+            <button class="fighter" id="fighter-right" aria-label="右のプレイヤーに投票"></button>
+          </div>
+
+          <div class="vote-sub">
+            <button id="btn-dontknow" class="ghost-btn">🤔 知らない人がいる</button>
+            <div id="dontknow-panel" hidden>
+              <p class="dk-note">どっちを知らない？（この回答はTier集計に入りません）</p>
+              <div class="dk-buttons">
+                <button id="dk-left" class="dk-btn"></button>
+                <button id="dk-both" class="dk-btn">両方知らない</button>
+                <button id="dk-right" class="dk-btn"></button>
+              </div>
+              <button id="dk-cancel" class="ghost-btn small">← やっぱり選ぶ</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="vote-empty" class="empty-box" hidden></div>
+
+        <p class="counter">
+          あなたの投票 <strong id="my-votes">0</strong> 回 ／
+          みんなの投票 <strong id="total-votes">-</strong> 回
+        </p>
+      </section>
+
+      <!-- Tier表 -->
+      <section id="tab-tier" hidden>
+        <div id="tier-table"></div>
+        <div id="pending-box" hidden>
+          <h3 class="pending-title">📊 データ集め中（比較回数が足りない人）</h3>
+          <div id="pending-list"></div>
+        </div>
+        <p class="tier-meta" id="tier-meta"></p>
+      </section>
+
+      <!-- 登録 -->
+      <section id="tab-register" hidden>
+        <form id="reg-form" autocomplete="off">
+          <div class="icon-pick">
+            <div id="icon-preview" class="avatar big init">?</div>
+            <label class="file-btn">
+              アイコンを選ぶ（任意）
+              <input type="file" id="icon-input" accept="image/*" hidden>
+            </label>
+          </div>
+          <input type="text" id="name-input" placeholder="名前（20文字まで）" maxlength="20">
+          <button type="submit" class="primary-btn">登録する</button>
+          <p id="reg-msg" class="reg-msg" hidden></p>
+        </form>
+
+        <div class="player-list-head">
+          <h3>登録済み <span id="player-count" class="count-badge">0</span></h3>
+        </div>
+        <ul id="player-list"></ul>
+      </section>
+    </main>
+
+    <footer>
+      <p>2人以上登録すると投票が始められます。1人でも「知らない」と答えた回答は集計に入りません。</p>
+    </footer>
+  </div>
+
+  <!-- ルームが見つからない -->
+  <div id="page-notfound" hidden>
+    <header>
+      <h1>みんなで<span class="accent">Tier</span>表</h1>
+    </header>
+    <main>
+      <div class="empty-box">
+        <span class="big-emoji">🔍</span>このTier表は見つかりませんでした。<br>
+        URLが正しいか確認するか、<a href="./" class="inline-link">トップページ</a>から新しく作ってください。
+      </div>
+    </main>
+  </div>
+
+</div>
+<script src="app.js?v=3274f5c"></script>
+</body>
+</html>
