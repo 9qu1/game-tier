@@ -222,6 +222,7 @@ async function vote(winnerIdx) {
     });
     const data = await res.json();
     if (res.ok) {
+      window.kazoe?.('play', 'visit'); // 遊ばれた回数（何回投票しても1回）
       myVotes++;
       localStorage.setItem(myVotesKey, String(myVotes));
       if (data.totalVotes != null) $('#total-votes').textContent = data.totalVotes;
